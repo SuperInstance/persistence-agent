@@ -2,13 +2,13 @@
 
 **Persistent homology for agent behavior.**
 
-Agent actions form a point cloud in behavior space. Persistent homology detects which behavioral patterns are signal vs noise. Long-lived topological features = real agent personality. Short-lived = noise.
+Agent actions form a point cloud in behavior space. Persistent homology describes the shape of that cloud: clusters, loops and voids, and the range of scales over which each lasts. The barcode is exact mathematics. The agent "features" and archetype names on top of it are rules of thumb that nobody has validated.
 
 ---
 
 ## Why?
 
-When you observe an AI agent over time, its actions trace out a shape in high-dimensional behavior space. Some patterns persist — those are personality. Others flicker and vanish — that's noise.
+When you observe an AI agent over time, its actions trace out a shape in high-dimensional behavior space. Some features persist across scales, others vanish quickly.
 
 This library applies **topological data analysis (TDA)** to that problem:
 
@@ -18,7 +18,7 @@ This library applies **topological data analysis (TDA)** to that problem:
 | H₁ | Loops | **Adaptability** — cycles of behavioral exploration |
 | H₂ | Voids | **Depth** — complex, multi-dimensional behavioral patterns |
 
-A persistence barcode tells you which features are real (they survive across many scales) and which are artifacts (they appear and die quickly).
+A persistence barcode shows how long each feature survives. Long is not proof of real; this crate does no significance test.
 
 ## Quick Start
 
@@ -35,7 +35,7 @@ let actions = vec![
 ];
 
 // Run the full pipeline: point cloud → VR complex → boundary → reduce → barcode → features
-let (barcodes, features) = analyze(actions, Metric::Cosine, 2);
+let (barcodes, features) = analyze(actions, Metric::Cosine, 2)?;
 
 // What kind of agent is this?
 println!("Stability:     {:.3}", features.stability);    // long H₀ bars
@@ -57,11 +57,12 @@ for bc in &barcodes.barcodes {
         println!("  [{:.3}, {})", birth, death_str);
     }
 }
+# Ok::<(), persistence_agent::PersistenceError>(())
 ```
 
 ## Architecture
 
-```
+```text
 ┌─────────────┐     ┌──────────────────┐     ┌────────────────┐
 │ ActionPoint │────▶│   PointCloud     │────▶│  VRComplex     │
 │ (features)  │     │  (distance mat)  │     │  (simplices)   │
@@ -107,10 +108,12 @@ The Vietoris-Rips complex connects points within distance ε. As ε grows from 0
 ```rust
 use persistence_agent::{PointCloud, ActionPoint, Metric, VRComplex};
 
+let points = vec![ActionPoint::new("a", 0.0, vec![0.0]), ActionPoint::new("a", 1.0, vec![1.0])];
 let cloud = PointCloud::new(points, Metric::Euclidean);
-let vr = VRComplex::build_filtration(&cloud, 2); // up to 2-simplices (triangles)
+let vr = VRComplex::build_filtration(&cloud, 2)?; // up to 2-simplices (triangles)
 let edges = vr.simplices_of_dim(1);
 let triangles = vr.simplices_of_dim(2);
+# Ok::<(), persistence_agent::PersistenceError>(())
 ```
 
 ### `boundary` — Chain Complex
@@ -118,10 +121,13 @@ let triangles = vr.simplices_of_dim(2);
 The boundary operator maps k-simplices to (k-1)-simplices. The fundamental property: **∂² = 0** — the boundary of a boundary is always empty.
 
 ```rust
-use persistence_agent::{VRComplex, BoundaryMatrix};
+use persistence_agent::{ActionPoint, BoundaryMatrix, Metric, PointCloud, VRComplex};
 
-let bm = BoundaryMatrix::from_vr_complex(&vr);
+let cloud = PointCloud::new(vec![ActionPoint::new("a", 0.0, vec![0.0])], Metric::Euclidean);
+let vr = VRComplex::build_filtration(&cloud, 2)?;
+let bm = BoundaryMatrix::from_vr_complex(&vr)?;
 assert!(bm.verify_boundary_squared_zero()); // always true for valid complexes
+# Ok::<(), persistence_agent::PersistenceError>(())
 ```
 
 ### `reduction` — Standard Algorithm
@@ -144,7 +150,7 @@ let curve = h0.betti_curve(&[0.0, 1.0, 2.0, 3.0]); // Betti numbers across scale
 
 ### `agent_features` — Personality Extraction
 
-From barcodes to behavioral traits:
+From barcodes to three summary numbers. With the full filtration exactly one H₀ bar is infinite, so `stability` is one over the number of H₀ bars: it is 1 only when all points coincide.
 
 | Feature | Source | Meaning |
 |---------|--------|---------|
@@ -165,7 +171,7 @@ Archetypes: **Steady** (stable, low adaptability), **Explorer** (adaptable + dee
 
 ## Serde Support
 
-All public types derive `Serialize` and `Deserialize`:
+Points, clouds, complexes, barcodes and features derive `Serialize` and `Deserialize` (an endless bar is saved with death `null`):
 
 ```rust
 use persistence_agent::ActionPoint;
@@ -173,13 +179,14 @@ use persistence_agent::ActionPoint;
 let action = ActionPoint::new("agent-7", 1234567890.0, vec![0.5, 0.3, 0.2]);
 let json = serde_json::to_string(&action)?;
 let decoded: ActionPoint = serde_json::from_str(&json)?;
+# Ok::<(), serde_json::Error>(())
 ```
 
-## Performance Notes
+## Limits
 
-- The VR complex grows combinatorially with the number of points. For N points, there are up to 2ᴺ simplices
-- Practical for N ≤ ~20 with max_dim ≤ 3. For larger point clouds, consider sparse filtrations or witness complexes (not yet implemented)
-- Column reduction is O(N³) in the worst case — fine for small complexes, prohibitive for large ones
+The complex grows combinatorially. A build stops with an error above 200,000
+simplices: about 100 points for H₀ and H₁, about 45 with H₂. Column reduction
+is cubic in the worst case.
 
 ## License
 

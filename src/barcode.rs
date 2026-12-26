@@ -1,11 +1,33 @@
 use serde::{Deserialize, Serialize};
 
 /// A persistence barcode for a single homology dimension.
+mod endless {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(bars: &[(f64, f64)], s: S) -> Result<S::Ok, S::Error> {
+        let saved: Vec<(f64, Option<f64>)> = bars
+            .iter()
+            .map(|&(b, d)| (b, (d != f64::INFINITY).then_some(d)))
+            .collect();
+        saved.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(f64, f64)>, D::Error> {
+        let saved = Vec::<(f64, Option<f64>)>::deserialize(d)?;
+        Ok(saved
+            .into_iter()
+            .map(|(b, d)| (b, d.unwrap_or(f64::INFINITY)))
+            .collect())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Barcode {
     /// Homology dimension (0 = connected components, 1 = loops, 2 = voids).
     pub dimension: usize,
     /// Each bar is a (birth, death) pair. death = ∞ means the feature persists.
+    /// An endless bar has death `f64::INFINITY`, saved as `null`.
+    #[serde(with = "endless")]
     pub bars: Vec<(f64, f64)>,
 }
 
@@ -19,7 +41,7 @@ impl Barcode {
     pub fn betti_at(&self, eps: f64) -> usize {
         self.bars
             .iter()
-            .filter(|(birth, death)| *birth <= eps + 1e-12 && (death.is_infinite() || *death > eps))
+            .filter(|(birth, death)| *birth <= eps && (death.is_infinite() || *death > eps))
             .count()
     }
 
