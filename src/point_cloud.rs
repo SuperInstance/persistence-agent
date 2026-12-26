@@ -12,7 +12,11 @@ pub struct ActionPoint {
 
 impl ActionPoint {
     pub fn new(agent_id: impl Into<String>, timestamp: f64, features: Vec<f64>) -> Self {
-        Self { agent_id: agent_id.into(), timestamp, features }
+        Self {
+            agent_id: agent_id.into(),
+            timestamp,
+            features,
+        }
     }
 
     /// L2 norm of the feature vector.
@@ -46,9 +50,12 @@ impl PointCloud {
         let a = &self.points[i].features;
         let b = &self.points[j].features;
         match self.metric {
-            Metric::Euclidean => {
-                a.iter().zip(b.iter()).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt()
-            }
+            Metric::Euclidean => a
+                .iter()
+                .zip(b.iter())
+                .map(|(x, y)| (x - y).powi(2))
+                .sum::<f64>()
+                .sqrt(),
             Metric::Cosine => {
                 let dot: f64 = a.iter().zip(b.iter()).map(|(x, y)| x * y).sum();
                 let norm_a: f64 = a.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -58,9 +65,7 @@ impl PointCloud {
                 }
                 1.0 - dot / (norm_a * norm_b)
             }
-            Metric::Manhattan => {
-                a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs()).sum()
-            }
+            Metric::Manhattan => a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs()).sum(),
         }
     }
 

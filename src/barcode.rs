@@ -17,7 +17,8 @@ impl Barcode {
 
     /// Number of bars alive at a given epsilon value.
     pub fn betti_at(&self, eps: f64) -> usize {
-        self.bars.iter()
+        self.bars
+            .iter()
             .filter(|(birth, death)| *birth <= eps + 1e-12 && (death.is_infinite() || *death > eps))
             .count()
     }
@@ -38,7 +39,8 @@ impl Barcode {
 
     /// Maximum bar length among finite bars.
     pub fn max_persistence(&self) -> f64 {
-        self.bars.iter()
+        self.bars
+            .iter()
             .filter(|(_, d)| d.is_finite())
             .map(|(b, d)| d - b)
             .fold(0.0f64, f64::max)
@@ -46,7 +48,8 @@ impl Barcode {
 
     /// Total persistence: sum of all finite bar lengths.
     pub fn total_persistence(&self) -> f64 {
-        self.bars.iter()
+        self.bars
+            .iter()
             .filter(|(_, d)| d.is_finite())
             .map(|(b, d)| d - b)
             .sum()
@@ -144,8 +147,14 @@ mod tests {
     #[test]
     fn test_barcode_collection_betti_numbers() {
         let collection = BarcodeCollection::new(vec![
-            Barcode { dimension: 0, bars: vec![(0.0, f64::INFINITY), (0.0, 2.0)] },
-            Barcode { dimension: 1, bars: vec![(1.5, 3.0)] },
+            Barcode {
+                dimension: 0,
+                bars: vec![(0.0, f64::INFINITY), (0.0, 2.0)],
+            },
+            Barcode {
+                dimension: 1,
+                bars: vec![(1.5, 3.0)],
+            },
         ]);
         let betti = collection.betti_numbers(1.0);
         assert_eq!(betti, vec![2, 0]); // 2 components, 0 loops

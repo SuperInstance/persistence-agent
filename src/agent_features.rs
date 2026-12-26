@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::barcode::BarcodeCollection;
+use serde::{Deserialize, Serialize};
 
 /// Agent personality features extracted from persistence barcodes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,7 +24,12 @@ impl AgentFeatures {
         let adaptability = Self::compute_adaptability(barcodes);
         let depth = Self::compute_depth(barcodes);
         let personality_vector = vec![stability, adaptability, depth];
-        Self { stability, adaptability, depth, personality_vector }
+        Self {
+            stability,
+            adaptability,
+            depth,
+            personality_vector,
+        }
     }
 
     /// Stability: ratio of infinite H₀ bars to total H₀ bars.
@@ -46,7 +51,9 @@ impl AgentFeatures {
     fn compute_adaptability(barcodes: &BarcodeCollection) -> f64 {
         if let Some(h1) = barcodes.dimension(1) {
             let total = h1.bars.len();
-            let short_lived = h1.bars.iter()
+            let short_lived = h1
+                .bars
+                .iter()
                 .filter(|(b, d)| d.is_finite() && (d - b) < h1.mean_persistence())
                 .count();
             short_lived as f64 / (total + 1) as f64
@@ -89,8 +96,14 @@ mod tests {
     #[test]
     fn test_features_stable_agent() {
         let barcodes = BarcodeCollection::new(vec![
-            Barcode { dimension: 0, bars: vec![(0.0, f64::INFINITY), (0.0, f64::INFINITY)] },
-            Barcode { dimension: 1, bars: vec![] },
+            Barcode {
+                dimension: 0,
+                bars: vec![(0.0, f64::INFINITY), (0.0, f64::INFINITY)],
+            },
+            Barcode {
+                dimension: 1,
+                bars: vec![],
+            },
         ]);
         let features = AgentFeatures::from_barcodes(&barcodes);
         assert!((features.stability - 1.0).abs() < 1e-9);
@@ -100,15 +113,25 @@ mod tests {
     #[test]
     fn test_features_adaptable_agent() {
         let barcodes = BarcodeCollection::new(vec![
-            Barcode { dimension: 0, bars: vec![(0.0, f64::INFINITY)] },
+            Barcode {
+                dimension: 0,
+                bars: vec![(0.0, f64::INFINITY)],
+            },
             Barcode {
                 dimension: 1,
                 bars: vec![
-                    (0.1, 0.2), (0.3, 0.4), (0.5, 0.6), (0.7, 0.8),
-                    (1.0, 2.0), (1.5, 2.5),
+                    (0.1, 0.2),
+                    (0.3, 0.4),
+                    (0.5, 0.6),
+                    (0.7, 0.8),
+                    (1.0, 2.0),
+                    (1.5, 2.5),
                 ],
             },
-            Barcode { dimension: 2, bars: vec![(0.5, 1.5), (1.0, 2.0)] },
+            Barcode {
+                dimension: 2,
+                bars: vec![(0.5, 1.5), (1.0, 2.0)],
+            },
         ]);
         let features = AgentFeatures::from_barcodes(&barcodes);
         assert!(features.adaptability > 0.0);

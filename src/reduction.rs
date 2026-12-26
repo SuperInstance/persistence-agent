@@ -1,6 +1,6 @@
+use crate::barcode::Barcode;
 use crate::boundary::BoundaryMatrix;
 use crate::vietoris_rips::VRComplex;
-use crate::barcode::Barcode;
 
 /// Result of the reduction algorithm: reduced matrix + birth-death pairs.
 #[derive(Debug, Clone)]
@@ -63,7 +63,10 @@ pub fn reduce(bm: &BoundaryMatrix) -> ReductionResult {
 }
 
 fn find_low(matrix: &[Vec<i32>], j: usize) -> Option<usize> {
-    matrix[j].iter().enumerate().rev()
+    matrix[j]
+        .iter()
+        .enumerate()
+        .rev()
         .find(|(_, v)| **v != 0)
         .map(|(i, _)| i)
 }
@@ -97,7 +100,10 @@ pub fn pairs_to_barcodes(
             }
         }
         bars.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        barcodes.push(Barcode { dimension: dim, bars });
+        barcodes.push(Barcode {
+            dimension: dim,
+            bars,
+        });
     }
 
     barcodes

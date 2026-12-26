@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::vietoris_rips::VRComplex;
+use serde::{Deserialize, Serialize};
 
 /// A boundary matrix for a chain complex C₂ → C₁ → C₀.
 ///
@@ -33,7 +33,9 @@ impl BoundaryMatrix {
             }
             // Boundary of σ is all (dim-1)-faces: remove one vertex at a time
             for skip in 0..sigma.len() {
-                let face: Vec<usize> = sigma.iter().enumerate()
+                let face: Vec<usize> = sigma
+                    .iter()
+                    .enumerate()
                     .filter(|(k, _)| *k != skip)
                     .map(|(_, &v)| v)
                     .collect();
@@ -44,8 +46,19 @@ impl BoundaryMatrix {
             }
         }
 
-        let dim = complex.simplices.iter().map(|s| s.len()).max().unwrap_or(1).saturating_sub(1);
-        BoundaryMatrix { matrix, dim, n_cols: n, n_rows: n }
+        let dim = complex
+            .simplices
+            .iter()
+            .map(|s| s.len())
+            .max()
+            .unwrap_or(1)
+            .saturating_sub(1);
+        BoundaryMatrix {
+            matrix,
+            dim,
+            n_cols: n,
+            n_rows: n,
+        }
     }
 
     /// Verify ∂² = 0: the boundary of a boundary is zero.
@@ -68,7 +81,10 @@ impl BoundaryMatrix {
 
     /// Get the lowest nonzero row index in column j (returns None if column is zero).
     pub fn low(&self, j: usize) -> Option<usize> {
-        self.matrix[j].iter().enumerate().rev()
+        self.matrix[j]
+            .iter()
+            .enumerate()
+            .rev()
             .find(|(_, v)| **v != 0)
             .map(|(i, _)| i)
     }

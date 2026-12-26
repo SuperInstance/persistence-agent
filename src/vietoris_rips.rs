@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::point_cloud::PointCloud;
+use serde::{Deserialize, Serialize};
 
 /// A Vietoris-Rips simplicial complex built from a point cloud.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,7 +78,10 @@ impl VRComplex {
         });
 
         let (simplices, filtration_values) = combined.into_iter().unzip();
-        Self { simplices, filtration_values }
+        Self {
+            simplices,
+            filtration_values,
+        }
     }
 
     /// Build the full filtration: insert simplices at all unique epsilon values.
@@ -104,8 +107,10 @@ impl VRComplex {
 
         // Higher simplices (dim >= 2)
         if max_dim >= 2 {
-            let edges: Vec<Vec<usize>> = simplices.iter().filter(|s| s.len() == 2).cloned().collect();
-            let _vertices: Vec<Vec<usize>> = simplices.iter().filter(|s| s.len() == 1).cloned().collect();
+            let edges: Vec<Vec<usize>> =
+                simplices.iter().filter(|s| s.len() == 2).cloned().collect();
+            let _vertices: Vec<Vec<usize>> =
+                simplices.iter().filter(|s| s.len() == 1).cloned().collect();
             let mut prev_dim_simplices: Vec<Vec<usize>> = edges;
 
             for dim in 2..=max_dim {
@@ -140,7 +145,10 @@ impl VRComplex {
         });
 
         let (simplices, filtration_values) = combined.into_iter().unzip();
-        Self { simplices, filtration_values }
+        Self {
+            simplices,
+            filtration_values,
+        }
     }
 
     fn build_higher_simplices(prev_simplices: &[Vec<usize>], dim: usize) -> Vec<Vec<usize>> {
@@ -243,7 +251,10 @@ mod tests {
         let vr = VRComplex::build_filtration(&pc, 2);
         // Should have 3 vertices + 3 edges + 1 triangle = 7
         assert_eq!(vr.simplices.len(), 7);
-        let triangle_fv = vr.simplices.iter().zip(vr.filtration_values.iter())
+        let triangle_fv = vr
+            .simplices
+            .iter()
+            .zip(vr.filtration_values.iter())
             .find(|(s, _)| s.len() == 3)
             .map(|(_, f)| *f)
             .unwrap();

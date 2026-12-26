@@ -1,17 +1,17 @@
-pub mod point_cloud;
-pub mod vietoris_rips;
-pub mod boundary;
-pub mod reduction;
-pub mod barcode;
 pub mod agent_features;
+pub mod barcode;
+pub mod boundary;
+pub mod point_cloud;
+pub mod reduction;
+pub mod vietoris_rips;
 
+pub use agent_features::AgentFeatures;
+pub use barcode::{Barcode, BarcodeCollection};
+pub use boundary::BoundaryMatrix;
 pub use point_cloud::{ActionPoint, Metric, PointCloud};
 pub use vietoris_rips::VRComplex;
-pub use boundary::BoundaryMatrix;
-pub use barcode::{Barcode, BarcodeCollection};
-pub use agent_features::AgentFeatures;
 
-use reduction::{reduce, pairs_to_barcodes};
+use reduction::{pairs_to_barcodes, reduce};
 
 /// Run the full persistence pipeline: actions → point cloud → VR → boundary → reduce → barcodes → features.
 pub fn analyze(
@@ -155,9 +155,10 @@ mod tests {
 
     #[test]
     fn test_serde_roundtrip_barcode_collection() {
-        let collection = BarcodeCollection::new(vec![
-            Barcode { dimension: 0, bars: vec![(0.0, 2.5)] },
-        ]);
+        let collection = BarcodeCollection::new(vec![Barcode {
+            dimension: 0,
+            bars: vec![(0.0, 2.5)],
+        }]);
         let json = serde_json::to_string(&collection).unwrap();
         let decoded: BarcodeCollection = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded.barcodes.len(), 1);
