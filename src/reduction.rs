@@ -1,11 +1,11 @@
+use crate::barcode::Barcode;
 use crate::boundary::BoundaryMatrix;
 use crate::vietoris_rips::VRComplex;
-use crate::barcode::Barcode;
 
 /// Result of the reduction algorithm: reduced matrix + birth-death pairs.
 #[derive(Debug, Clone)]
 pub struct ReductionResult {
-    pub reduced: Vec<Vec<i32>>,
+    pub reduced: Vec<Vec<usize>>,
     /// (birth_simplex_idx, death_simplex_idx) pairs
     pub pairs: Vec<(usize, Option<usize>)>,
 }
@@ -16,45 +16,27 @@ pub struct ReductionResult {
 /// A pair `(birth, Some(death))` means a feature born at simplex `birth`
 /// and died at simplex `death`. `(birth, None)` means the feature persists.
 pub fn reduce(bm: &BoundaryMatrix) -> ReductionResult {
-    let n = bm.n_cols;
-    let mut reduced = bm.matrix.clone();
-
-    // Track which column has a given low value
+    let n = bm.size();
+    let mut reduced = bm.columns.clone();
     let mut low_to_col: Vec<Option<usize>> = vec![None; n];
 
     for j in 0..n {
-        // Reduce column j
-        let mut low_j = find_low(&reduced, j);
-        while let Some(low) = low_j {
-            if let Some(k) = low_to_col[low] {
-                // Add column k to column j (mod 2)
-                for i in 0..n {
-                    reduced[j][i] = (reduced[j][i] + reduced[k][i]) % 2;
-                }
-                low_j = find_low(&reduced, j);
-            } else {
+        let mut column = std::mem::take(&mut reduced[j]);
+        while let Some(&low) = column.last() {
+            let Some(k) = low_to_col[low] else {
+                low_to_col[low] = Some(j);
                 break;
-            }
+            };
+            column = add(&column, &reduced[k]);
         }
-        if let Some(low) = low_j {
-            low_to_col[low] = Some(j);
-        }
+        reduced[j] = column;
     }
 
-    // Extract pairs
     let mut pairs = Vec::new();
-    let mut paired_as_death = vec![false; n];
-
-    for j in 0..n {
-        if let Some(low) = find_low(&reduced, j) {
+    for (j, column) in reduced.iter().enumerate() {
+        if let Some(&low) = column.last() {
             pairs.push((low, Some(j)));
-            paired_as_death[low] = true;
-        }
-    }
-
-    // Unpaired columns are essential cycles (persist to infinity)
-    for j in 0..n {
-        if find_low(&reduced, j).is_none() && !paired_as_death[j] {
+        } else if low_to_col[j].is_none() {
             pairs.push((j, None));
         }
     }
@@ -62,10 +44,28 @@ pub fn reduce(bm: &BoundaryMatrix) -> ReductionResult {
     ReductionResult { reduced, pairs }
 }
 
-fn find_low(matrix: &[Vec<i32>], j: usize) -> Option<usize> {
-    matrix[j].iter().enumerate().rev()
-        .find(|(_, v)| **v != 0)
-        .map(|(i, _)| i)
+/// Sum over Z2 of two ascending index lists.
+fn add(a: &[usize], b: &[usize]) -> Vec<usize> {
+    let (mut i, mut j, mut out) = (0, 0, Vec::new());
+    while i < a.len() && j < b.len() {
+        match a[i].cmp(&b[j]) {
+            std::cmp::Ordering::Less => {
+                out.push(a[i]);
+                i += 1;
+            }
+            std::cmp::Ordering::Greater => {
+                out.push(b[j]);
+                j += 1;
+            }
+            std::cmp::Ordering::Equal => {
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    out.extend_from_slice(&a[i..]);
+    out.extend_from_slice(&b[j..]);
+    out
 }
 
 /// Convert reduction result to barcodes using filtration values from the VR complex.
@@ -79,7 +79,10 @@ pub fn pairs_to_barcodes(
     for dim in 0..=max_dim {
         let mut bars = Vec::new();
         for &(birth_idx, death_idx) in &result.pairs {
-            let birth_dim = complex.simplices[birth_idx].len().saturating_sub(1);
+            let birth_dim = match complex.simplices.get(birth_idx) {
+                Some(s) => s.len().saturating_sub(1),
+                None => continue,
+            };
             if birth_dim != dim {
                 continue;
             }
@@ -87,7 +90,7 @@ pub fn pairs_to_barcodes(
             let death_val = death_idx.map(|d| complex.filtration_values[d]);
             match death_val {
                 Some(dv) => {
-                    if dv > birth_val + 1e-12 {
+                    if dv > birth_val {
                         bars.push((birth_val, dv));
                     }
                 }
@@ -97,7 +100,10 @@ pub fn pairs_to_barcodes(
             }
         }
         bars.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        barcodes.push(Barcode { dimension: dim, bars });
+        barcodes.push(Barcode {
+            dimension: dim,
+            bars,
+        });
     }
 
     barcodes
@@ -115,8 +121,8 @@ mod tests {
             vec![ActionPoint::new("a", 0.0, vec![0.0])],
             Metric::Euclidean,
         );
-        let vr = VRComplex::build_filtration(&pc, 0);
-        let bm = BoundaryMatrix::from_vr_complex(&vr);
+        let vr = VRComplex::build_filtration(&pc, 0).unwrap();
+        let bm = BoundaryMatrix::from_vr_complex(&vr).unwrap();
         let result = reduce(&bm);
         let barcodes = pairs_to_barcodes(&result, &vr, 0);
         // Single point: H₀ has one bar [0, ∞)
@@ -136,8 +142,8 @@ mod tests {
             ],
             Metric::Euclidean,
         );
-        let vr = VRComplex::build_filtration(&pc, 1);
-        let bm = BoundaryMatrix::from_vr_complex(&vr);
+        let vr = VRComplex::build_filtration(&pc, 1).unwrap();
+        let bm = BoundaryMatrix::from_vr_complex(&vr).unwrap();
         let result = reduce(&bm);
         let barcodes = pairs_to_barcodes(&result, &vr, 1);
         // Two points: H₀ has one bar [0, ∞) and one bar [0, 1.0)
@@ -160,8 +166,8 @@ mod tests {
             ],
             Metric::Euclidean,
         );
-        let vr = VRComplex::build_filtration(&pc, 2);
-        let bm = BoundaryMatrix::from_vr_complex(&vr);
+        let vr = VRComplex::build_filtration(&pc, 2).unwrap();
+        let bm = BoundaryMatrix::from_vr_complex(&vr).unwrap();
         let result = reduce(&bm);
         assert!(bm.verify_boundary_squared_zero());
         // Should have valid pairs

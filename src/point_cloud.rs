@@ -1,3 +1,4 @@
+use crate::error::PersistenceError;
 use serde::{Deserialize, Serialize};
 
 // ── Core types ──────────────────────────────────────────────────────────────
@@ -12,7 +13,11 @@ pub struct ActionPoint {
 
 impl ActionPoint {
     pub fn new(agent_id: impl Into<String>, timestamp: f64, features: Vec<f64>) -> Self {
-        Self { agent_id: agent_id.into(), timestamp, features }
+        Self {
+            agent_id: agent_id.into(),
+            timestamp,
+            features,
+        }
     }
 
     /// L2 norm of the feature vector.
@@ -42,13 +47,40 @@ impl PointCloud {
     }
 
     /// Compute the distance between two points using the configured metric.
-    pub fn distance(&self, i: usize, j: usize) -> f64 {
-        let a = &self.points[i].features;
-        let b = &self.points[j].features;
-        match self.metric {
-            Metric::Euclidean => {
-                a.iter().zip(b.iter()).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt()
+    /// Points must be present, finite and of one length.
+    pub fn validate(&self) -> Result<(), PersistenceError> {
+        let first = self.points.first().ok_or(PersistenceError::EmptyCloud)?;
+        for p in &self.points {
+            if p.features.len() != first.features.len() {
+                return Err(PersistenceError::DimensionMismatch {
+                    expected: first.features.len(),
+                    actual: p.features.len(),
+                });
             }
+            if !p.features.iter().all(|x| x.is_finite()) {
+                return Err(PersistenceError::BadInput("features must be finite"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Distance between two points; NaN ("not known") when either index does
+    /// not exist or their lengths differ.
+    pub fn distance(&self, i: usize, j: usize) -> f64 {
+        let (Some(a), Some(b)) = (self.points.get(i), self.points.get(j)) else {
+            return f64::NAN;
+        };
+        if a.features.len() != b.features.len() {
+            return f64::NAN;
+        }
+        let (a, b) = (&a.features, &b.features);
+        match self.metric {
+            Metric::Euclidean => a
+                .iter()
+                .zip(b.iter())
+                .map(|(x, y)| (x - y).powi(2))
+                .sum::<f64>()
+                .sqrt(),
             Metric::Cosine => {
                 let dot: f64 = a.iter().zip(b.iter()).map(|(x, y)| x * y).sum();
                 let norm_a: f64 = a.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -58,13 +90,12 @@ impl PointCloud {
                 }
                 1.0 - dot / (norm_a * norm_b)
             }
-            Metric::Manhattan => {
-                a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs()).sum()
-            }
+            Metric::Manhattan => a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs()).sum(),
         }
     }
 
     /// Compute the full pairwise distance matrix.
+    #[allow(clippy::needless_range_loop)]
     pub fn distance_matrix(&self) -> Vec<Vec<f64>> {
         let n = self.points.len();
         let mut dm = vec![vec![0.0; n]; n];
@@ -82,7 +113,7 @@ impl PointCloud {
     pub fn knn(&self, i: usize, k: usize) -> Vec<(usize, f64)> {
         let n = self.points.len();
         let mut dists: Vec<(usize, f64)> = (0..n)
-            .filter(|&j| j != i)
+            .filter(|&j| j != i && i < n)
             .map(|j| (j, self.distance(i, j)))
             .collect();
         dists.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
@@ -105,6 +136,7 @@ impl PointCloud {
 }
 
 #[cfg(test)]
+#[allow(clippy::needless_range_loop, clippy::len_zero)]
 mod tests {
     use super::*;
 

@@ -1,8 +1,9 @@
 [package]
 name = "persistence-agent"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Persistent homology for agent behavior — detect which behavioral patterns are signal vs noise"
+description = "Vietoris-Rips persistent homology for small point clouds of agent actions"
+exclude = ["AGENT.md", "memory/", "target/", ".github/"]
 license = "MIT"
 repository = "https://github.com/SuperInstance/persistence-agent"
 keywords = ["topology", "persistent-homology", "agent", "behavior", "TDA"]

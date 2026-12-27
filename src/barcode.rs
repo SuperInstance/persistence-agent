@@ -1,11 +1,33 @@
 use serde::{Deserialize, Serialize};
 
 /// A persistence barcode for a single homology dimension.
+mod endless {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(bars: &[(f64, f64)], s: S) -> Result<S::Ok, S::Error> {
+        let saved: Vec<(f64, Option<f64>)> = bars
+            .iter()
+            .map(|&(b, d)| (b, (d != f64::INFINITY).then_some(d)))
+            .collect();
+        saved.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(f64, f64)>, D::Error> {
+        let saved = Vec::<(f64, Option<f64>)>::deserialize(d)?;
+        Ok(saved
+            .into_iter()
+            .map(|(b, d)| (b, d.unwrap_or(f64::INFINITY)))
+            .collect())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Barcode {
     /// Homology dimension (0 = connected components, 1 = loops, 2 = voids).
     pub dimension: usize,
     /// Each bar is a (birth, death) pair. death = ∞ means the feature persists.
+    /// An endless bar has death `f64::INFINITY`, saved as `null`.
+    #[serde(with = "endless")]
     pub bars: Vec<(f64, f64)>,
 }
 
@@ -17,8 +39,9 @@ impl Barcode {
 
     /// Number of bars alive at a given epsilon value.
     pub fn betti_at(&self, eps: f64) -> usize {
-        self.bars.iter()
-            .filter(|(birth, death)| *birth <= eps + 1e-12 && (death.is_infinite() || *death > eps))
+        self.bars
+            .iter()
+            .filter(|(birth, death)| *birth <= eps && (death.is_infinite() || *death > eps))
             .count()
     }
 
@@ -38,7 +61,8 @@ impl Barcode {
 
     /// Maximum bar length among finite bars.
     pub fn max_persistence(&self) -> f64 {
-        self.bars.iter()
+        self.bars
+            .iter()
             .filter(|(_, d)| d.is_finite())
             .map(|(b, d)| d - b)
             .fold(0.0f64, f64::max)
@@ -46,7 +70,8 @@ impl Barcode {
 
     /// Total persistence: sum of all finite bar lengths.
     pub fn total_persistence(&self) -> f64 {
-        self.bars.iter()
+        self.bars
+            .iter()
             .filter(|(_, d)| d.is_finite())
             .map(|(b, d)| d - b)
             .sum()
@@ -144,8 +169,14 @@ mod tests {
     #[test]
     fn test_barcode_collection_betti_numbers() {
         let collection = BarcodeCollection::new(vec![
-            Barcode { dimension: 0, bars: vec![(0.0, f64::INFINITY), (0.0, 2.0)] },
-            Barcode { dimension: 1, bars: vec![(1.5, 3.0)] },
+            Barcode {
+                dimension: 0,
+                bars: vec![(0.0, f64::INFINITY), (0.0, 2.0)],
+            },
+            Barcode {
+                dimension: 1,
+                bars: vec![(1.5, 3.0)],
+            },
         ]);
         let betti = collection.betti_numbers(1.0);
         assert_eq!(betti, vec![2, 0]); // 2 components, 0 loops
