@@ -188,6 +188,18 @@ The complex grows combinatorially. A build stops with an error above 200,000
 simplices: about 100 points for H₀ and H₁, about 45 with H₂. Column reduction
 is cubic in the worst case.
 
+## Installation
+
+```toml
+[dependencies]
+persistence-agent = "0.2"
+```
+
+## Links
+
+- API docs: https://docs.rs/persistence-agent
+- crates.io: https://crates.io/crates/persistence-agent
+
 ## License
 
 MIT
