@@ -9,6 +9,9 @@ repository = "https://github.com/SuperInstance/persistence-agent"
 keywords = ["topology", "persistent-homology", "agent", "behavior", "TDA"]
 categories = ["mathematics", "science"]
 
+homepage = "https://github.com/SuperInstance/persistence-agent"
+documentation = "https://docs.rs/persistence-agent"
+readme = "README.md"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 
